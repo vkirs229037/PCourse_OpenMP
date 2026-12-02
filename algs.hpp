@@ -4,7 +4,7 @@
 #include <limits>
 #include <omp.h>
 #include <algorithm>
+#include <optional>
 
-std::vector<double> dijkstra(std::vector<double> graph);
-std::vector<double> johnson(std::vector<double> graph);
-std::vector<double> floyd(std::vector<double> graph);
+std::optional<double> dijkstra(std::vector<double> graph, int s, int t);
+std::optional<double> bellman_ford(std::vector<double> graph, int s, int t);

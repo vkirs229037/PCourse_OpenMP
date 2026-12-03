@@ -1,10 +1,27 @@
-#include <vector>
-#include <unistd.h>
-#include <cmath>
-#include <limits>
-#include <omp.h>
-#include <algorithm>
-#include <optional>
+#ifndef COURSE_ALGS_HPP
+#define COURSE_ALGS_HPP
 
-std::optional<double> dijkstra(std::vector<double> graph, int s, int t);
-std::optional<double> bellman_ford(std::vector<double> graph, int s, int t);
+#include <cstddef>
+#include <optional>
+#include <vector>
+
+// Матрица смежности передаётся построчно, как плоский массив размера n * n.
+// Граф неориентированный, поэтому матрица предполагается симметричной.
+// Значение 0 означает отсутствие ребра, любое ненулевое значение — вес ребра.
+//
+// Обе функции возвращают длину кратчайшего пути из вершины s в вершину t
+// или +inf, если пути не существует.
+//
+// std::nullopt возвращается, если:
+//   * размер матрицы не является полным квадратом;
+//   * индексы s или t выходят за допустимые границы;
+//   * алгоритм неприменим к входным данным:
+//       - для Дейкстры — есть рёбра с отрицательным весом;
+//       - для Беллмана-Форда — достижим отрицательный цикл.
+
+std::optional<double> dijkstra(std::vector<double> graph, std::size_t s,
+                               std::size_t t);
+std::optional<double> bellman_ford(std::vector<double> graph, std::size_t s,
+                                   std::size_t t);
+
+#endif  // COURSE_ALGS_HPP

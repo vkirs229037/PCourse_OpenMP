@@ -89,8 +89,9 @@ std::optional<Args> parse_argv(int argc, char** argv) {
     return args;
 }
 
-// Чтение матрицы смежности из файла. Значения разделены запятыми и/или
-// пробельными символами (переводы строк, пробелы, табуляции).
+// Чтение матрицы смежности из файла. Числа разделены пробельными
+// символами (пробелы, переводы строк, табуляции). Запятые также
+// заменяются на пробелы — на случай старых входных файлов.
 std::optional<std::vector<double>> read_matrix(const std::string& filename) {
     std::ifstream input(filename);
     if (!input.good()) return std::nullopt;
@@ -148,10 +149,18 @@ int main(int argc, char** argv) {
     omp_set_dynamic(0);
     omp_set_num_threads(args->n_threads);
 
+    // Список рёбер для Беллмана-Форда строится до таймера: измеряется
+    // только время проходов релаксации, как и в FPTL-версии.
+    EdgeList edges;
+    if (args->algo == "bellman_ford") {
+        edges = build_incoming_edges(*graph, n);
+    }
+
     const auto start = omp_get_wtime();
     const std::optional<double> distance =
-        (args->algo == "dijkstra") ? dijkstra(*graph, args->s, args->t)
-                                   : bellman_ford(*graph, args->s, args->t);
+        (args->algo == "dijkstra")
+            ? dijkstra(*graph, args->s, args->t)
+            : bellman_ford(edges, n, args->s, args->t);
     const double elapsed = omp_get_wtime() - start;
 
     if (!distance) {

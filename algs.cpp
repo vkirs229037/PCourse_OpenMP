@@ -41,7 +41,7 @@ bool check_input(const std::vector<double>& graph, std::size_t s,
 //      столбцам строки матрицы смежности.
 // Сама последовательность извлечения вершин остаётся последовательной:
 // такова природа алгоритма Дейкстры.
-std::optional<double> dijkstra(std::vector<double> graph, std::size_t s,
+std::optional<double> dijkstra(const std::vector<double>& graph, std::size_t s,
                                std::size_t t) {
     std::size_t n = 0;
     bool has_negative = false;
@@ -118,25 +118,48 @@ std::optional<double> dijkstra(std::vector<double> graph, std::size_t s,
     return dist[t];
 }
 
-// Параллельный алгоритм Беллмана-Форда для неориентированного графа.
+// Построение списка входящих рёбер по матрице смежности.
 //
-// Матрица смежности неориентированного графа симметрична, поэтому веса рёбер,
-// инцидентных вершине v, лежат в строке v: graph[v * n + from] — вес ребра
-// {v, from}. Благодаря этому строка читается подряд и транспонирование
-// матрицы не требуется.
+// Для каждого ненулевого элемента graph[u * n + v] (u != v) добавляется
+// ребро u -> v. Так же это делает FPTL-версия, поэтому обе реализации
+// одинаково понимают ориентированный граф.
+EdgeList build_incoming_edges(const std::vector<double>& graph,
+                              std::size_t n) {
+    EdgeList edges;
+    edges.head.assign(n, kNoEdge);
+    // Для разреженных графов из генератора достаточно примерно 2n рёбер;
+    // для плотных вектор просто дорастёт сам.
+    edges.pred.reserve(n * 2);
+    edges.weight.reserve(n * 2);
+    edges.next.reserve(n * 2);
+
+    for (std::size_t u = 0; u < n; ++u) {
+        for (std::size_t v = 0; v < n; ++v) {
+            if (u == v) continue;
+            const double w = graph[u * n + v];
+            if (w == 0.0) continue;  // ребра u -> v нет
+            const std::size_t e = edges.pred.size();
+            edges.pred.push_back(u);
+            edges.weight.push_back(w);
+            edges.next.push_back(edges.head[v]);
+            edges.head[v] = e;
+        }
+    }
+    return edges;
+}
+
+// Параллельный алгоритм Беллмана-Форда по готовому списку входящих рёбер.
 //
-// Выполняется не более n проходов релаксации: n - 1 проходов достаточно для
+// Выполняется не более n проходов релаксации: n - 1 прохода достаточно для
 // кратчайших простых путей, а n-й нужен только для обнаружения отрицательного
 // цикла. На каждом проходе новые расстояния считаются в отдельный массив
 // (двойная буферизация), поэтому вершины можно обрабатывать параллельно без
 // гонок: каждая вершина v читает неизменяемый массив dist предыдущего прохода
-// и пишет только в next[v].
-std::optional<double> bellman_ford(std::vector<double> graph, std::size_t s,
-                                   std::size_t t) {
-    std::size_t n = 0;
-    bool has_negative = false;
-    if (!check_input(graph, s, t, n, has_negative)) return std::nullopt;
-    (void)has_negative;
+// и пишет только в next[v]. Внутренний цикл идёт по входящим рёбрам вершины,
+// а не по всем n возможным предшественникам.
+std::optional<double> bellman_ford(const EdgeList& edges, std::size_t n,
+                                   std::size_t s, std::size_t t) {
+    if (s >= n || t >= n) return std::nullopt;
 
     std::vector<double> dist(n, INF);
     std::vector<double> next(n, INF);
@@ -147,11 +170,11 @@ std::optional<double> bellman_ford(std::vector<double> graph, std::size_t s,
         #pragma omp parallel for schedule(static) reduction(+ : changes)
         for (std::size_t v = 0; v < n; ++v) {
             double best = dist[v];
-            for (std::size_t from = 0; from < n; ++from) {
-                const double w = graph[v * n + from];  // ребро {v, from}
-                if (w == 0.0) continue;  // ребра {v, from} нет
+            for (std::size_t e = edges.head[v]; e != kNoEdge;
+                 e = edges.next[e]) {
+                const std::size_t from = edges.pred[e];
                 if (dist[from] == INF) continue;
-                const double candidate = dist[from] + w;
+                const double candidate = dist[from] + edges.weight[e];
                 if (candidate < best) best = candidate;
             }
             next[v] = best;
